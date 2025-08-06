@@ -1,0 +1,54 @@
+import express from "express";
+import http from "http";
+import { WebSocketServer } from "ws";
+
+const app = express();
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server });
+
+const users = new Map(); // userId -> ws
+
+wss.on("connection", (ws, req) => {
+  const userId = req.headers.userid;
+
+  if (!userId) {
+    ws.close(1008, "User ID kerak");
+    return;
+  }
+
+  users.set(userId, ws);
+  console.log(`🟢 User ${userId} connected`);
+
+  ws.on("message", (msg) => {
+    try {
+      const data = JSON.parse(msg); // xabarni obyektga o‘giramiz
+      const to = data.to; // kimga yuborish
+      const message = data.message;
+
+      const targetSocket = users.get(to);
+
+      if (targetSocket && targetSocket.readyState === 1) {
+        targetSocket.send(`💬 ${userId}: ${message}`);
+      } else {
+        ws.send(`❌ User ${to} mavjud emas yoki ulangan emas`);
+      }
+
+    } catch (err) {
+      console.error("❌ Noto‘g‘ri xabar formati:", err.message);
+      ws.send("❌ Xabar formati noto‘g‘ri. Foydalan: {to, message}");
+    }
+  });
+
+  ws.on("close", () => {
+    users.delete(userId);
+    console.log(`🔴 User ${userId} disconnected`);
+  });
+
+  ws.on("error", (err) => {
+    console.error("❌ Xatolik:", err);
+  });
+});
+
+server.listen(3000, () => {
+  console.log("🚀 Server 3000-portda ishlayapti");
+});
